@@ -1,0 +1,48 @@
+name: CI discovery
+
+on:
+  pull_request:
+
+jobs:
+  discovery:
+    runs-on: ubuntu-latest
+    permissions: read-all
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect common build files
+        run: |
+          echo "Detecting common build files in repository..."
+          files="package.json pyproject.toml requirements.txt setup.py Pipfile go.mod Cargo.toml pom.xml"
+          found=0
+          for f in $files; do
+            if [ -f "$f" ]; then
+              echo "FOUND: $f"
+              found=1
+            fi
+          done
+          if [ $found -eq 0 ]; then
+            echo "No common build files detected. See docs/ci-discovery.md for next steps."
+          fi
+
+      - name: Suggest conservative commands
+        run: |
+          echo "Suggesting conservative verification commands (no installs performed):"
+          if [ -f package.json ]; then
+            echo "- Node.js project detected: suggest 'npm ci' and 'npm test' (CI should run these)."
+          fi
+          if [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f setup.py ]; then
+            echo "- Python project detected: suggest creating venv and running tests: 'python -m venv .venv; source .venv/bin/activate; pip install -r requirements.txt; pytest'"
+          fi
+          if [ -f go.mod ]; then
+            echo "- Go project detected: suggest 'go test ./...'."
+          fi
+          if [ -f Cargo.toml ]; then
+            echo "- Rust project detected: suggest 'cargo test'."
+          fi
+
+      - name: Output docs pointer
+        run: |
+          echo "If the project metadata is missing, please fill 'docs/dev-setup.md' with language, build/test commands, environment variables and external services."
+          echo "This workflow intentionally performs no installs and always exits with success to avoid causing side-effects."

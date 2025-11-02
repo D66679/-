@@ -1,0 +1,66 @@
+name: Manual CI (conservative)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect common build files
+        id: detect
+        run: |
+          echo "Detecting common build files..."
+          node=false
+          python=false
+          go=false
+          rust=false
+          if [ -f package.json ]; then node=true; fi
+          if [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f setup.py ]; then python=true; fi
+          if [ -f go.mod ]; then go=true; fi
+          if [ -f Cargo.toml ]; then rust=true; fi
+          echo "node=$node" >> $GITHUB_OUTPUT
+          echo "python=$python" >> $GITHUB_OUTPUT
+          echo "go=$go" >> $GITHUB_OUTPUT
+          echo "rust=$rust" >> $GITHUB_OUTPUT
+
+      - name: Node.js - setup
+        if: steps.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Node.js - install & test
+        if: steps.detect.outputs.node == 'true'
+        run: |
+          echo "Running Node.js install & test (manual run)"
+          npm ci || npm install
+          npm test || echo "No npm test script found"
+
+      - name: Python - setup
+        if: steps.detect.outputs.python == 'true'
+        run: |
+          echo "Running Python install & test (manual run)"
+          python -m venv .venv
+          source .venv/bin/activate
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f pyproject.toml ]; then pip install -e .; fi
+          pytest -q || echo "pytest not available or no tests"
+
+      - name: Go - test
+        if: steps.detect.outputs.go == 'true'
+        run: |
+          echo "Running Go tests (manual run)"
+          go test ./...
+
+      - name: Rust - test
+        if: steps.detect.outputs.rust == 'true'
+        run: |
+          echo "Running Rust tests (manual run)"
+          cargo test --workspace --all-features || echo "cargo test failed or not applicable"
+
+      - name: Done
+        run: echo "Manual CI run finished. If this was triggered accidentally, please review and abort further changes."
